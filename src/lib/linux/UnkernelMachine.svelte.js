@@ -164,10 +164,16 @@ export class UnkernelMachine {
       console.info(`unkernel: ${this.info.name} booted in ${Math.round(performance.now() - started)} ms`)
       this.#vm.exited?.then(() => this.#onExit())
       this.status = 'running'
+      // A reload ends the machine without a sync: write changes to the data
+      // disk within about 2 s, not Linux's usual 30, so little is lost.
+      this.#vm
+        .exec('sysctl', ['-q', '-w', 'vm.dirty_expire_centisecs=200', 'vm.dirty_writeback_centisecs=100'], { user: 'root' })
+        .catch((error) => console.error('Could not set the write-back delay:', error))
       if (docker) {
-        this.#write(style.dim('Starting Docker…\r\n'))
-        // As root, before the student's shell: the tutorial expects Docker up.
-        await this.#vm.exec('/usr/local/sbin/opcode-docker', [], { user: 'root' })
+        // As root, in the background: the shell is ready at once, and the
+        // docker command waits for Docker to finish starting (its wrapper,
+        // toolchains/unkernel/docker-wrapper).
+        this.#vm.exec('/usr/local/sbin/opcode-docker', [], { user: 'root' }).catch((error) => console.error('Docker did not start:', error))
       }
       await this.#openShell()
       this.#timers.push(setInterval(() => this.save(), AUTOSAVE_MS))

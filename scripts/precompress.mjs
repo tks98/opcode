@@ -19,8 +19,9 @@ import zlib from 'node:zlib'
 const brotli = promisify(zlib.brotliCompress)
 const gzip = promisify(zlib.gzip)
 
-// Already compressed: archives, images, fonts.
-const SKIP = new Set(['.gz', '.br', '.zst', '.xz', '.zip', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif', '.woff', '.woff2', '.ico', '.mp3', '.mp4'])
+// Already compressed: archives, images, fonts, and the unkernel machines'
+// images (erofs with zstd, read in byte ranges).
+const SKIP = new Set(['.erofs', '.gz', '.br', '.zst', '.xz', '.zip', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif', '.woff', '.woff2', '.ico', '.mp3', '.mp4'])
 const MIN_BYTES = 1024
 const MIN_SAVING = 0.1 // keep a copy only if it is at least 10% smaller
 

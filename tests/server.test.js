@@ -9,7 +9,7 @@ import { brotliDecompressSync, gzipSync } from 'node:zlib'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import WebSocket from 'ws'
 import { precompress } from '../scripts/precompress.mjs'
-import { configFromEnv, createOpcodeServer } from '../scripts/server.mjs'
+import { byteRange, configFromEnv, createOpcodeServer } from '../scripts/server.mjs'
 
 const WASM = Buffer.from('\0asm'.repeat(20_000)) // compresses well
 
@@ -77,6 +77,7 @@ describe('production server', () => {
       'toolchains/go.wasm.gz': gzipSync(WASM),
       'linux/opcode-linux.state': gzipSync(Buffer.alloc(100_000)),
       'docs folder/index.html': 'docs',
+      'unkernel/opcode-linux.erofs': Buffer.from('0123456789'.repeat(1000)),
     })
     write(join(root, 'preview'), { 'index.html': 'No server is being previewed.', '.wasmer/host.html': '<!doctype html><title>host</title>' })
     write(root, { 'secret.txt': 'outside the build' })
@@ -85,6 +86,34 @@ describe('production server', () => {
   afterAll(() => {
     for (const server of servers) server.close()
     rmSync(root, { recursive: true, force: true })
+  })
+
+  it('reads byte ranges, as unkernel reads its machine images', async () => {
+    expect(byteRange('bytes=0-9', 100)).toEqual([0, 9])
+    expect(byteRange('bytes=90-', 100)).toEqual([90, 99])
+    expect(byteRange('bytes=-5', 100)).toEqual([95, 99])
+    expect(byteRange('bytes=95-200', 100)).toEqual([95, 99])
+    expect(byteRange('bytes=100-', 100)).toBe('unsatisfiable')
+    expect(byteRange('bytes=5-2', 100)).toBeNull()
+    expect(byteRange('bytes=0-1,5-6', 100)).toBeNull()
+    expect(byteRange(undefined, 100)).toBeNull()
+
+    const port = await start()
+    const part = await request(port, '/unkernel/opcode-linux.erofs', { Range: 'bytes=1005-1014', 'Accept-Encoding': 'br' })
+    expect(part.status).toBe(206)
+    expect(part.headers['content-range']).toBe('bytes 1005-1014/10000')
+    expect(part.headers['content-encoding']).toBeUndefined()
+    expect(part.body.toString()).toBe('5678901234')
+    const whole = await request(port, '/unkernel/opcode-linux.erofs')
+    expect(whole.status).toBe(200)
+    expect(whole.headers['accept-ranges']).toBe('bytes')
+    expect((await request(port, '/unkernel/opcode-linux.erofs', { Range: 'bytes=20000-' })).status).toBe(416)
+    // Compressed files too: the file's own bytes, not the compressed copy's.
+    const wasm = await request(port, '/assets/llvm.core-abcd.wasm', { Range: 'bytes=0-3', 'Accept-Encoding': 'br' })
+    expect(wasm.status).toBe(206)
+    expect(wasm.body.toString('latin1')).toBe('\0asm')
+    // If-Range that no longer matches: the whole file.
+    expect((await request(port, '/unkernel/opcode-linux.erofs', { Range: 'bytes=0-1', 'If-Range': '"old"' })).status).toBe(200)
   })
 
   it('reads its settings from the environment', () => {

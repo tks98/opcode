@@ -7,7 +7,7 @@
 //   node toolchains/unkernel/build.mjs [linux|docker]
 //     -> public/unkernel/opcode-<variant>.erofs (not in git)
 //
-// Needs Node 24 or later (unkernel's JSPI), mkfs.erofs (erofs-utils) and
+// Needs Node 24 or later (unkernel's JSPI) and
 // network access. It boots unkernel's own Alpine image, installs the packages
 // with Alpine's apk inside it, and writes out what that changed (the root
 // overlay's upper layer) next to the image's own files; the new image is
@@ -57,7 +57,7 @@ const tcp = process.env.OPCODE_BUILD_WISP ? wispBackend(process.env.OPCODE_BUILD
 const net = fetchRoutes(variant === 'docker' ? tcp : undefined, {
   'dl-cdn.alpinelinux.org': 'https://dl-cdn.alpinelinux.org',
 })
-const vm = await createKernel({
+let vm = await createKernel({
   distro,
   memoryMiB: variant === 'docker' ? 2048 : 1024,
   net,
@@ -115,9 +115,11 @@ if (variant === 'docker') {
   const runtime = readFileSync(join(here, 'opcode-docker-runtime'))
   writeFileSync(join(work, 'opcode-docker-runtime'), runtime)
   writeFileSync(join(work, 'opcode-docker'), readFileSync(join(here, 'opcode-docker')))
+  writeFileSync(join(work, 'docker-wrapper'), readFileSync(join(here, 'docker-wrapper')))
   await root(
     `install -D -m 755 /out/opcode-docker-runtime /usr/local/libexec/opcode-docker-runtime
      install -D -m 755 /out/opcode-docker /usr/local/sbin/opcode-docker
+     install -D -m 755 /out/docker-wrapper /usr/local/bin/docker
      install -m 755 /src/overlay-docker/usr/local/bin/tutorial /usr/local/bin/tutorial
      cp -a /src/home-docker/. /home/student/
      addgroup student docker
@@ -175,10 +177,26 @@ const images = join(here, '..', '..', 'public', 'unkernel')
 mkdirSync(images, { recursive: true })
 const image = join(images, `opcode-${variant}.erofs`)
 rmSync(image, { force: true })
-// Uncompressed: unkernel's kernel reads erofs's zstd but not lz4 or lzma, and
-// common builds of erofs-utils have no zstd. Browsers read the image lazily,
-// in byte ranges, so its size is what a session touches, not this.
-execFileSync('mkfs.erofs', ['--quiet', '-L', 'kwroot', '-T', '0', image, stage])
+// Packed with zstd: the one compression unkernel's kernel reads in erofs (not
+// lz4, lzma or deflate). Ubuntu's and Alpine's erofs-utils have no zstd, but
+// Debian's has, so it runs in unkernel's Debian image, from a tar of the tree
+// (which keeps its owners and modes). Browsers read the image lazily, in byte
+// ranges: a session downloads what it touches.
+execFileSync('tar', ['-cf', join(work, 'stage.tar'), '--numeric-owner', '-C', stage, '.'])
+const packer = await createKernel({
+  distro: await fetchDistro('debian'),
+  memoryMiB: 1024,
+  net: fetchRoutes(undefined, { 'deb.debian.org': 'https://deb.debian.org' }),
+  mounts: { '/out': nodeFs(work) },
+})
+vm = packer
+await root(
+  `apt-get update -qq
+   DEBIAN_FRONTEND=noninteractive apt-get install -y -qq erofs-utils > /dev/null
+   mkfs.erofs --quiet -zzstd -C65536 -L kwroot -T 0 --tar=f /out/image.erofs /out/stage.tar`,
+  'Packing the image (mkfs.erofs, zstd)',
+)
+execFileSync('mv', [join(work, 'image.erofs'), image])
 console.log(`==> ${image}: ${(statSync(image).size / 1e6).toFixed(1)} MB (${readdirSync(stage).length} top-level entries)`)
 if (!process.env.KEEP_WORK) rmSync(work, { recursive: true, force: true })
 // The kernel keeps Node running after it powers off.

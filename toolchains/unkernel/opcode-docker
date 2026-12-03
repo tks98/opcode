@@ -1,21 +1,35 @@
 #!/bin/sh
 # Starts Docker on Opcode's Docker machine (unkernel), as root.
-# Its data goes in a tmpfs: overlay can't stack on the root file system,
-# which is itself an overlay. So images and containers last until the
-# machine is turned off, and the images the machine comes with are loaded
-# again at every start.
-mountpoint -q /var/lib/docker || {
-  mkdir -p /var/lib/docker
-  mount -t tmpfs -o mode=710 tmpfs /var/lib/docker
-}
-docker version > /dev/null 2>&1 || {
-  setsid dockerd > /var/log/docker.log 2>&1 < /dev/null &
+#
+# Docker's data goes on the machine's data disk (/data, ext4), where it lasts
+# like the student's files: images, containers and volumes are still there
+# after a reload, and the bundled images are loaded only the first time.
+# Without a data disk (the image build), it goes in a tmpfs. Either way not
+# under /var/lib/docker on the root, which is an overlay itself, and overlay
+# can't stack on it.
+if [ "$(awk '$2 == "/data" { print $3 }' /proc/mounts)" = ext4 ]; then
+  root=/data/docker
+  mkdir -p "$root"
+else
+  root=/var/lib/docker
+  mountpoint -q "$root" || {
+    mkdir -p "$root"
+    mount -t tmpfs -o mode=710 tmpfs "$root"
+  }
+fi
+/usr/bin/docker version > /dev/null 2>&1 || {
+  # A previous run that ended with the tab can leave its pid file behind.
+  rm -f /run/docker.pid /var/run/docker.pid
+  setsid dockerd --data-root "$root" > /var/log/docker.log 2>&1 < /dev/null &
   for _ in $(seq 120); do
-    docker version > /dev/null 2>&1 && break
+    /usr/bin/docker version > /dev/null 2>&1 && break
     sleep 1
   done
 }
 images=/var/lib/opcode/images.tar
-if [ -f "$images" ]; then
-  docker load -q -i "$images" >> /var/log/docker.log 2>&1
+if [ -f "$images" ] && ! /usr/bin/docker image inspect hello-world > /dev/null 2>&1; then
+  /usr/bin/docker load -q -i "$images" >> /var/log/docker.log 2>&1
 fi
+
+# The docker wrapper (/usr/local/bin/docker) waits for this.
+touch /run/opcode-docker-ready

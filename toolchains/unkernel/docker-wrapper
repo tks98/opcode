@@ -1,0 +1,13 @@
+#!/bin/sh
+# docker, waiting for Docker to finish starting: the machine starts it in the
+# background when it boots (opcode-docker), so the shell is ready at once.
+ready=/run/opcode-docker-ready
+if [ ! -e "$ready" ]; then
+  printf 'Docker is starting…' >&2
+  for _ in $(seq 180); do
+    [ -e "$ready" ] && break
+    sleep 1
+  done
+  printf '\r\033[K' >&2
+fi
+exec /usr/bin/docker "$@"

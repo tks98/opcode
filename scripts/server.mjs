@@ -222,7 +222,11 @@ function staticSite(root, compressed, headers, { immutable = () => false, own = 
     const name = relative(root, path).split(sep).join('/')
     const available = encodings.get(name)
     const accepted = available && acceptedEncodings(request)
-    let encoding = available && ['br', 'gzip'].find((candidate) => available.has(candidate) && accepted.has(candidate))
+    // A request for part of a file (unkernel reads its machine images that
+    // way) gets the file's own bytes: a byte range of a compressed copy means
+    // nothing to the browser.
+    const wantsRange = request.headers.range !== undefined
+    let encoding = !wantsRange && available && ['br', 'gzip'].find((candidate) => available.has(candidate) && accepted.has(candidate))
     let file = path
     if (encoding) {
       const copy = join(compressed, `${name}.${encoding === 'br' ? 'br' : 'gz'}`)
@@ -242,16 +246,55 @@ function staticSite(root, compressed, headers, { immutable = () => false, own = 
       ETag: etag,
       'Last-Modified': stats.mtime.toUTCString(),
       ...(available ? { Vary: 'Accept-Encoding' } : {}),
-      ...(encoding ? { 'Content-Encoding': encoding } : {}),
+      ...(encoding ? { 'Content-Encoding': encoding } : { 'Accept-Ranges': 'bytes' }),
     }
     if (request.headers['if-none-match']?.split(',').some((tag) => tag.trim().replace(/^W\//, '') === etag)) {
       response.writeHead(304, head).end()
+      return
+    }
+    // If-Range: the range only if the file is still the one the browser has.
+    const ifRange = request.headers['if-range']
+    const range = wantsRange && (!ifRange || ifRange.replace(/^W\//, '') === etag) ? byteRange(request.headers.range, stats.size) : null
+    if (range === 'unsatisfiable') {
+      response.writeHead(416, { ...head, 'Content-Range': `bytes */${stats.size}` }).end()
+      return
+    }
+    if (range) {
+      const [start, end] = range
+      response.writeHead(206, { ...head, 'Content-Range': `bytes ${start}-${end}/${stats.size}`, 'Content-Length': end - start + 1 })
+      if (request.method === 'HEAD') return response.end()
+      pipeline(createReadStream(file, { start, end }), response, () => {})
       return
     }
     response.writeHead(200, { ...head, 'Content-Length': stats.size })
     if (request.method === 'HEAD') return response.end()
     pipeline(createReadStream(file), response, () => {})
   }
+}
+
+/**
+ * The bytes a Range header asks for, as [first, last], in a file of `size`
+ * bytes; null to send the whole file (no range, several ranges, or one this
+ * doesn't understand), or 'unsatisfiable'.
+ */
+export function byteRange(header, size) {
+  const match = /^\s*bytes\s*=\s*(\d*)\s*-\s*(\d*)\s*$/i.exec(header ?? '')
+  if (!match || (match[1] === '' && match[2] === '')) return null
+  let start
+  let end
+  if (match[1] === '') {
+    // The last n bytes.
+    const length = Number(match[2])
+    if (length === 0) return 'unsatisfiable'
+    start = Math.max(0, size - length)
+    end = size - 1
+  } else {
+    start = Number(match[1])
+    end = match[2] === '' ? size - 1 : Math.min(Number(match[2]), size - 1)
+    if (match[2] !== '' && Number(match[2]) < start) return null
+  }
+  if (start >= size) return 'unsatisfiable'
+  return [start, end]
 }
 
 function notFound(response, headers) {
