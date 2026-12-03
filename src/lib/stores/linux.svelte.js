@@ -4,6 +4,7 @@
 // previous one.
 
 import { LinuxMachine, loadManifest } from '../linux/LinuxMachine.svelte.js'
+import { UnkernelMachine } from '../linux/UnkernelMachine.svelte.js'
 import { deleteMachine, saveMachine } from '../linux/machineStorage.js'
 import { checkMachineState, decodeMachineFile, incompatibility, machineFileLimit, machineName } from '../linux/machineFile.js'
 import { MACHINES, recordedKind } from '../linux/machines.js'
@@ -11,6 +12,20 @@ import { downloadCapped } from '../runtime/toolchains.js'
 import { projectStore } from './projects.svelte.js'
 
 const state = $state({ machine: null })
+
+// Which emulator runs Linux machines: v86 (the default), or unkernel, being
+// tried (see UnkernelMachine). ?engine=unkernel or ?engine=v86 chooses, and
+// this browser remembers the choice.
+const ENGINE_KEY = 'opcode-linux-engine'
+export function linuxEngine() {
+  try {
+    const asked = new URLSearchParams(location.search).get('engine')
+    if (asked === 'unkernel' || asked === 'v86') localStorage.setItem(ENGINE_KEY, asked)
+    return localStorage.getItem(ENGINE_KEY) === 'unkernel' ? 'unkernel' : 'v86'
+  } catch {
+    return 'v86'
+  }
+}
 
 export const linuxStore = {
   get machine() {
@@ -25,7 +40,7 @@ export const linuxStore = {
   open(projectId, kind = 'linux') {
     if (state.machine?.projectId === projectId) return state.machine
     const previous = state.machine
-    const machine = new LinuxMachine(projectId, kind)
+    const machine = linuxEngine() === 'unkernel' ? new UnkernelMachine(projectId, kind) : new LinuxMachine(projectId, kind)
     state.machine = machine
     previous?.close()
     machine.start()

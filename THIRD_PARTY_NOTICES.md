@@ -13,6 +13,7 @@ Bundled into the app or copied into a build from npm:
 | Wasmer SDK (`@wasmer/sdk`) | MIT with one condition: products with more than 1 million monthly users or US$1 million monthly revenue must show "Wasmer" in their interface | https://github.com/wasmerio/wasmer-sdk |
 | Wisp client (`@mercuryworkshop/wisp-js`), used by the Wasmer SDK for internet access | AGPL-3.0 | https://github.com/MercuryWorkshop/wisp-js |
 | v86 (the x86 emulator behind Linux and Docker machines) | BSD-2-Clause | https://github.com/copy/v86 |
+| unkernel (a Linux kernel compiled to WebAssembly, an alternative engine for the machines: `?engine=unkernel`) | SDK: MIT; the kernel (`unkernel.wasm`, Linux 7.3 with unkernel's patches): GPL-2.0-only; its other parts as its `THIRD-PARTY.md` lists | https://github.com/pithings/unkernel |
 | YoWASP Clang (`@yowasp/clang`): Clang and LLVM, with their WebAssembly C and C++ libraries | ISC (packaging); LLVM, Clang and libc++: Apache-2.0 WITH LLVM-exception (`licenses/LLVM.txt`) | https://github.com/YoWASP/clang, https://github.com/llvm/llvm-project |
 | Monaco Editor | MIT (its own `ThirdPartyNotices.txt` is in `third-party-licenses.txt`) | https://github.com/microsoft/monaco-editor |
 | xterm.js and its addons | MIT | https://github.com/xtermjs/xterm.js |

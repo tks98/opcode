@@ -129,7 +129,7 @@ export default defineConfig({
   base: './',
   plugins: [svelte(), copyWasmerSdk(), exportV86TcpConnect(), licenses.record, licenses.write],
   optimizeDeps: {
-    exclude: ['@wasmer/sdk', '@yowasp/clang', 'v86'],
+    exclude: ['@wasmer/sdk', '@yowasp/clang', 'v86', 'unkernel'],
   },
   worker: {
     format: 'es',

@@ -1,0 +1,21 @@
+#!/bin/sh
+# Docker's container runtime on Opcode's Docker machine: crun, after two
+# changes to the container's config (as unkernel's Debian image does).
+# - Every device allowed: the device cgroup is a BPF program and unkernel's
+#   kernel has no bpf(2); crun skips the program when no rule denies.
+# - No empty blockIO: the kernel's cgroup2 has no io controller.
+# So containers can open any device node they create, and --memory has no
+# effect. Fine for learning Docker.
+bundle=.
+previous=
+for arg in "$@"; do
+  case $previous in --bundle | -b) bundle=$arg ;; esac
+  previous=$arg
+done
+config=$bundle/config.json
+if [ -f "$config" ]; then
+  jq '.linux.resources.devices = [{"allow": true, "access": "rwm"}]
+      | if (.linux.resources.blockIO // {}) == {} then del(.linux.resources.blockIO) else . end' \
+    "$config" > "$config.new" && mv "$config.new" "$config"
+fi
+exec /usr/bin/crun "$@"
