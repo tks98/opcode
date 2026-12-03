@@ -4,7 +4,7 @@
 // previous one.
 
 import { LinuxMachine, loadManifest } from '../linux/LinuxMachine.svelte.js'
-import { UnkernelMachine } from '../linux/UnkernelMachine.svelte.js'
+import { forgetUnkernelMachine, UnkernelMachine } from '../linux/UnkernelMachine.svelte.js'
 import { deleteMachine, saveMachine } from '../linux/machineStorage.js'
 import { checkMachineState, decodeMachineFile, incompatibility, machineFileLimit, machineName } from '../linux/machineFile.js'
 import { MACHINES, recordedKind } from '../linux/machines.js'
@@ -83,5 +83,6 @@ export const linuxStore = {
       await machine.close({ save: false })
     }
     await deleteMachine(projectId)
+    await forgetUnkernelMachine(projectId)
   },
 }

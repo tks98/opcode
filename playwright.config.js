@@ -18,9 +18,11 @@ export default defineConfig({
   },
   // Docker's test runs on its own, last: an emulated PC running Docker is
   // slow when it shares the processor with other tests.
+  // unkernel's machines (tests/e2e/unkernel.spec.js) run on their own too.
   projects: [
-    { name: 'opcode', testIgnore: /docker\.spec\.js/ },
+    { name: 'opcode', testIgnore: /(docker|unkernel)\.spec\.js/ },
     { name: 'docker', testMatch: /docker\.spec\.js/, dependencies: ['opcode'] },
+    { name: 'unkernel', testMatch: /unkernel\.spec\.js/, dependencies: ['opcode'] },
   ],
   webServer: [
     {

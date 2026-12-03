@@ -42,9 +42,13 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  machines:
+    name: Machine images (unkernel)
+    uses: ./.github/workflows/unkernel-images.yml
+
   e2e:
     name: End-to-end (Chromium)
-    needs: check
+    needs: [check, machines]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -69,6 +73,10 @@ jobs:
           # The Wasmer packages the terminals run (scripts/wasmer-packages.mjs, ~255 MB).
           path: public/wasmer
           key: wasmer-packages-${{ hashFiles('wasmer-packages.lock.json') }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: unkernel-images
+          path: public/unkernel
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

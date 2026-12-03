@@ -15,6 +15,7 @@
   import { sessionStore } from './lib/stores/sessions.svelte.js'
   import { linuxStore } from './lib/stores/linux.svelte.js'
   import { pruneMachines } from './lib/linux/machineStorage.js'
+  import { pruneUnkernelMachines } from './lib/linux/UnkernelMachine.svelte.js'
   import { MACHINE_FILE_EXTENSION, sharedMachineName, sharedMachineUrl } from './lib/linux/machineFile.js'
   import { MACHINES, machineKindOf } from './lib/linux/machines.js'
   import { readZip, zipContents } from './lib/runtime/toolchains.js'
@@ -99,7 +100,11 @@
     const stopTrackingViewport = trackViewport()
     projectStore.load().then(async () => {
       // Unless the saved projects couldn't be read, when every machine would look unused.
-      if (!projectStore.loadError) await pruneMachines(new Set(projectStore.projects.filter((p) => p.kind === 'linux').map((p) => p.id)))
+      if (!projectStore.loadError) {
+        const linuxProjects = new Set(projectStore.projects.filter((p) => p.kind === 'linux').map((p) => p.id))
+        await pruneMachines(linuxProjects)
+        await pruneUnkernelMachines(linuxProjects)
+      }
       openSharedMachine()
     })
     return () => {

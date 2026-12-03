@@ -20,37 +20,8 @@ concurrency:
 
 jobs:
   machines:
-    # The Linux and Docker machines' images for the unkernel engine
-    # (toolchains/unkernel; ?engine=unkernel). Too big for git, and slow to
-    # build, so they're cached for as long as what they're built from is the
-    # same: that folder, toolchains/linux's files and unkernel's version.
     name: Machine images (unkernel)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          # unkernel needs JSPI: Node 24 or later.
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - id: unkernel
-        run: echo "version=$(node -p "require('./node_modules/unkernel/package.json').version")" >> "$GITHUB_OUTPUT"
-      - id: cache
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: public/unkernel
-          key: unkernel-images-${{ steps.unkernel.outputs.version }}-${{ hashFiles('toolchains/unkernel/**', 'toolchains/linux/**') }}
-      - if: steps.cache.outputs.cache-hit != 'true'
-        run: npm run build:unkernel
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: unkernel-images
-          path: public/unkernel
-          retention-days: 1
+    uses: ./.github/workflows/unkernel-images.yml
 
   build:
     name: Build
